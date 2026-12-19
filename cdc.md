@@ -1,6 +1,6 @@
 # Cahier des charges — Bibliothèque d'outils IA en Lua avec suivi JSON
 
-> Version 0.13 — 2026-10-03 — **Statut : v1 développée**
+> Version 0.14 — 2026-12-19 — **Statut : v1 développée**
 >
 > - v0.2 : noms des outils en anglais ; contrat d'échange JSON entre outils (`status` / `data` / `errorMessage`).
 > - v0.3 : journal des étapes `steps` alimenté par chaque outil (début + fin sans erreur).
@@ -17,6 +17,10 @@
 > - v0.11 : une étape réexécutée **invalide toutes les suivantes** ; l'argument texte d'un outil entre dans son `id`.
 > - v0.12 : les étapes sont **affichées automatiquement dans la console avec `print`**, dans les deux modes.
 > - v0.13 : `ai` compatible **API OpenAI** (OpenRouter, OpenAI, Mistral, Ollama…) ; configuration dans un fichier **`.env`**.
+> - v0.14 : suppression d'ENF1 (limites de lignes) ; `results` sans `steps` et copies allégées (coût linéaire en
+>   mode autonome) ; `id` **chaîné** à l'appel précédent (D19) ; `show` réaffiché lors d'une reprise (D20) ;
+>   `ai` : délai maximal et clé manquante signalée ; `send_email` : en-têtes complets, sujet encodé, CRLF,
+>   identifiants entre guillemets, `SMTP_PORT` ; tests automatisés `tests/run.lua`.
 
 ---
 
@@ -313,7 +317,8 @@ Message produit par `send_email` en cas d'échec (horodatages omis pour la lisib
 - Doit être appelée **avant le premier outil** ; l'appeler deux fois dans un même script est une erreur.
 - Une fois actif, avant chaque outil, le message d'entrée est **relu depuis le fichier JSON** (D6) ;
   après chaque outil, `previous` et `results` sont mis à jour et enregistrés.
-- `results` garde le **dernier** message de chaque outil (D5) ; l'historique complet est dans `steps`.
+- `results` garde le **dernier** message de chaque outil, **sans `steps`** (`status`, `data`, `errorMessage`) (D5) ;
+  l'historique complet est dans `previous.steps`.
 - `end_workflow()` (facultatif) affiche un résumé (nombre d'étapes, durée totale, chemin du JSON) et ajoute
   `"finishedAt"` à l'état. Sans lui, le fichier JSON reste valide et complet.
 - Clés de l'état en anglais : `workflow`, `script`, `args`, `input`, `previous`, `results`, `outputs`, `resumedAt`, `finishedAt` (D1).
@@ -343,7 +348,7 @@ Message produit par `send_email` en cas d'échec (horodatages omis pour la lisib
      pour cet appel (une table avec `status` est un message, ex. `show(results.read_file)` : elle ne remplace rien) ;
   2. calcule l'`id` de l'appel (EF8) ; **en reprise, si `outputs[id]` existe, l'outil n'est pas exécuté** :
      l'étape est ajoutée directement en `ok` avec `"replayed": true`, affichée avec `print` (`↷`), et la sortie enregistrée
-     est renvoyée (on passe à l'étape 5) ;
+     est renvoyée (on passe à l'étape 5) ; seul un outil d'affichage est refait (voir plus bas) ;
   3. ajoute l'étape en `running` avec `startedAt`, l'affiche avec `print` (`▶`) ; en mode suivi, enregistre le JSON ;
   4. exécute la fonction de l'outil dans un appel protégé (`pcall`) ;
   5. construit le message de sortie et clôt l'étape (`ok` / `error`, `endedAt`) ;
@@ -357,6 +362,9 @@ Message produit par `send_email` en cas d'échec (horodatages omis pour la lisib
 - Les outils « transparents » (`show`, `save`, `confirm`) renvoient `ok(input.data)` : le `data` est transmis
   inchangé, mais leur étape est bien ajoutée.
 - Ajouter un outil = déposer un fichier dans `outils/`, rien d'autre.
+- **Outil d'affichage** : `tool(nom, fonction, { affichage = true })` (ex. `show`). Lors d'une reprise, il est
+  **refait** au lieu d'être sauté : on revoit ce qui va être validé. Sa sortie enregistrée reste utilisée et la
+  phase de rejeu continue (D20).
 - **Noms des outils en anglais**, `snake_case`, verbe d'action ; ils ne doivent pas masquer une fonction Lua
   de base (ex. `show` plutôt que `print`).
 
@@ -398,29 +406,33 @@ Message produit par `send_email` en cas d'échec (horodatages omis pour la lisib
 - **Fichier** : la reprise continue d'écrire dans **le même fichier** JSON ; la date de chaque reprise est
   ajoutée à la liste `resumedAt`. `steps` est reconstruit depuis le début lors de la reprise.
 - **Identifiant d'appel (`id`)** — calculé à partir de trois éléments :
-  1. le **nom de l'outil** ;
-  2. l'**argument de l'appel** :
+  1. l'**`id` de l'appel d'outil précédent** (vide pour le premier appel) : les `id` sont **chaînés** (D19) ;
+  2. le **nom de l'outil** ;
+  3. l'**argument de l'appel** :
 
      | Argument | Ce qui entre dans l'`id` | Exemple |
      |---|---|---|
      | texte | **le texte lui-même**, tel quel | `ai "Rédige des notes…"` → `ai` + `Rédige des notes…` |
-     | table | la table encodée en JSON, clés triées (y compris un éventuel champ `data`) | `ai { prompt = "Traduis" }` |
+     | message (table avec `status`) | son `data` seulement (ses horodatages changeraient l'`id` à chaque exécution) | `show(results.read_file)` |
+     | autre table | la table encodée en JSON, clés triées (y compris un éventuel champ `data`) | `ai { prompt = "Traduis" }` |
      | nombre / booléen | sa valeur | `un_outil(5)` (exemple fictif) |
      | aucun (`nil`) | rien | `show()` |
 
      Conséquence : **modifier le texte passé à un outil** (ex. la consigne de `ai`) change son `id`,
-     donc l'étape est réexécutée lors d'une reprise, ainsi que toutes les suivantes (voir ci-dessous) ;
-  3. le **rang** de l'appel parmi les appels identiques (1 pour le premier `show()`, 2 pour le deuxième…).
+     donc l'étape est réexécutée lors d'une reprise, ainsi que toutes les suivantes (voir ci-dessous).
   - empreinte FNV-1a 64 bits en Lua pur, écrite en 16 caractères hexadécimaux ;
-  - le rang évite que deux appels identiques (ex. deux `show()`) partagent le même `id` ;
+  - grâce au chaînage, deux appels identiques (ex. deux `show()`) n'ont jamais le même `id`, et **supprimer,
+    déplacer ou ajouter une étape** change l'`id` de toutes les suivantes : en reprise, elles sont réexécutées
+    au lieu de renvoyer une sortie périmée ;
   - un argument contenant des valeurs non sérialisables (ex. une fonction) produit une erreur.
 - **Exécution** : le script est rejoué depuis le début, en deux phases :
   1. **Phase de rejeu** : tant que chaque outil appelé a son `id` dans `outputs`, il **sort immédiatement en
      renvoyant la sortie précédente**, sans rien exécuter (un email déjà envoyé n'est pas renvoyé, un appel IA
-     déjà fait n'est pas refacturé) ;
+     déjà fait n'est pas refacturé) ; seul un outil d'affichage (`show`) est refait, pour revoir ce qui va être
+     validé (D20) ;
   2. **Phase d'exécution** : dès qu'un outil doit être **réexécuté** (son `id` n'est pas dans `outputs` : étape
-     en échec, nouvelle étape, argument modifié, ligne supprimée de `outputs` à la main), **toutes les étapes
-     suivantes sont invalidées** :
+     en échec, nouvelle étape, argument modifié, étape supprimée ou déplacée plus haut dans le script, ligne
+     supprimée de `outputs` à la main), **toutes les étapes suivantes sont invalidées** :
      - les sorties enregistrées qui n'ont pas été rejouées sont **supprimées de `outputs`** ;
      - cet outil et **tous les outils suivants s'exécutent normalement**, même si leur `id` était connu ;
      - le rejeu ne reprend jamais ensuite, jusqu'à la fin du script.
@@ -446,7 +458,6 @@ Message produit par `send_email` en cas d'échec (horodatages omis pour la lisib
 
 | ID | Exigence |
 |---|---|
-| ENF1 | **Simplicité** : module commun `outils.lua` < 100 lignes ; un outil simple < 20 lignes ; lisibles par un débutant en Lua |
 | ENF2 | **Dépendances** : uniquement `lua5.4` et `curl` (aucune bibliothèque à compiler, pas de sudo) |
 | ENF3 | **Secrets** : clés et mots de passe uniquement dans le fichier `.env` (droits 600, jamais partagé) ou en variables d'environnement ; jamais dans les scripts, le JSON, les `label`, les `errorMessage` ou la ligne de commande visible (`ps`) |
 | ENF4 | **Réutilisabilité** : tout outil est utilisable depuis n'importe quel script Lua, avec ou sans suivi |
@@ -468,10 +479,16 @@ Message produit par `send_email` en cas d'échec (horodatages omis pour la lisib
   | `AI_MODEL` | Modèle utilisé (modifiable par appel : `ai { model = ... }`) | `openai/gpt-4o-mini` |
   | `AI_API_KEY` | Clé d'API (facultative pour un serveur local type Ollama) | `sk-or-...` |
   | `SMTP_SERVEUR`, `SMTP_USER`, `SMTP_MDP` | Envoi d'email (facultatif) | `smtp.gmail.com`, … |
+  | `SMTP_PORT` | Port SMTP (facultatif) : 465 par défaut (TLS dès la connexion), sinon STARTTLS | `587` |
 
   Format : une ligne `CLE=valeur` ; `#` pour les commentaires ; guillemets et `export` acceptés.
-  Une variable d'environnement définie dans le shell est **prioritaire** sur le `.env`.
-- Email : SMTP via `curl` (ex. Gmail avec mot de passe d'application).
+  Une variable d'environnement définie (et non vide) dans le shell est **prioritaire** sur le `.env`.
+- Email : SMTP via `curl` (ex. Gmail avec mot de passe d'application). Message conforme : en-têtes `Date` et
+  `MIME-Version`, sujet non ASCII encodé (RFC 2047), fins de ligne CRLF. Identifiants passés dans un fichier
+  netrc temporaire, entre guillemets (espaces acceptés dans le mot de passe).
+- Délais maximaux : 10 min pour un appel `ai`, 2 min pour un envoi d'email.
+- Tests : `lua5.4 tests/run.lua` vérifie les critères d'acceptation sans réseau, sans clé et sans email
+  (copie temporaire du code sans `.env`, API simulée par des fichiers `file://`).
 
 ## 7. Hors périmètre (v1)
 
@@ -494,7 +511,7 @@ Aucune question ouverte à ce stade.
 | D2 | En mode suivi, une `error` **arrête le script** ; l'erreur n'est transmise à aucun outil | Q7 |
 | D3 | Chaque étape est horodatée : `startedAt` et `endedAt`, ISO 8601 UTC à la seconde | Q9 |
 | D4 | Un fichier JSON d'état **par exécution** : `executions/<workflow>_<date-heure>.json` | Q1 |
-| D5 | Un outil appelé plusieurs fois : `results` garde **son dernier message** ; l'historique est dans `steps` | Q2 |
+| D5 | Un outil appelé plusieurs fois : `results` garde **son dernier message**, sans `steps` ; l'historique est dans `previous.steps` | Q2 |
 | D6 | En mode suivi, le message est **réellement relu depuis le fichier JSON** avant chaque outil | Q4 |
 | D7 | **Pas de syntaxe spéciale** pour nommer un résultat : les variables `local` de Lua suffisent | Q5 |
 | D8 | `data` est **toujours présent** dans tout message, vide (`""`) s'il n'y a pas de contenu ou en cas d'erreur | Q6 |
@@ -508,6 +525,8 @@ Aucune question ouverte à ce stade.
 | D16 | En reprise, **une étape réexécutée invalide toutes les suivantes** : elles sont réexécutées et leurs anciennes sorties supprimées | — |
 | D17 | Si l'outil reçoit un **argument texte**, ce texte entre tel quel dans le calcul de l'`id` | — |
 | D18 | Les étapes sont **affichées automatiquement avec `print`** dans les deux modes (`▶` / `✓` / `✗` / `↷`) | — |
+| D19 | L'`id` d'un appel est **chaîné** à celui de l'appel précédent : supprimer, déplacer ou ajouter une étape invalide la suite | — |
+| D20 | En reprise, un **outil d'affichage** (`show`) est refait au lieu d'être sauté, sans interrompre le rejeu | — |
 
 ## 9. Critères d'acceptation
 
@@ -540,13 +559,14 @@ Aucune question ouverte à ce stade.
     suivantes sont réexécutées, les précédentes sont rejouées.
 24. Chaque appel d'outil affiche automatiquement dans la console une ligne `▶` au début et une ligne `✓` ou `✗`
     à la fin (ou une ligne `↷` s'il est rejoué), sans aucun `print` écrit dans le script ni dans l'outil.
+25. **Étape supprimée** : après suppression d'un appel d'outil dans le script, une reprise réexécute les étapes
+    suivantes (aucune ne renvoie une sortie périmée).
+26. Lors d'une reprise, un `show` rejoué réaffiche son contenu : les notes sont revues avant un `confirm`.
+27. `lua5.4 tests/run.lua` réussit sans réseau, sans clé et sans email ; 2 000 appels d'outil en mode autonome
+    prennent moins de 10 s.
 
-## 10. Existant
+## 10. Historique
 
-Un prototype existe déjà dans `lua_work/` (orchestrateur + workflows au format texte `.wf`).
-- `json.lua` et `shell.lua` sont réutilisables tels quels.
-- La logique des outils est réutilisable : à renommer en anglais (`lire_fichier.lua` → `read_file.lua`…)
-  et à réécrire au format `tool(...)` avec `ok` / `fail`.
-- `orchestrateur.lua` et les fichiers `.wf` disparaissent.
-- Le fichier d'exemple `outils.lua` (bibliothèque de démonstration créée au début) doit être renommé,
-  car ce nom est pris par le module commun.
+Le premier prototype (orchestrateur + workflows au format texte `.wf`) et les premiers essais Lua sont
+conservés dans `archive/`. `json.lua` et `shell.lua` en sont issus ; les outils ont été renommés en anglais
+et réécrits au format `tool(...)` avec `ok` / `fail`.

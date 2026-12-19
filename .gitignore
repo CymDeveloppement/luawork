@@ -1,0 +1,8 @@
+# Secrets : ne jamais versionner (modèle : .env.example)
+.env
+
+# Sorties des workflows, à la racine (les traces contiennent les transcriptions complètes)
+/executions/
+/brouillon.eml
+/notes_*.txt
+/actions.md

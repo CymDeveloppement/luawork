@@ -5,13 +5,14 @@
 --   end_workflow()            -> facultatif : clôture et résumé
 --
 -- Un outil s'écrit :  return tool("nom", function(input, argument) ... return ok(data) / fail(texte) end)
+-- Un outil qui ne fait qu'afficher ajoute { affichage = true } : il est refait lors d'une reprise.
 
 local json = require("json")
 
 local suivi            -- { fichier = chemin } quand le mode suivi est actif
 local rejeu            -- sorties de l'exécution reprise, tant que dure la phase de rejeu
 local rejoues = {}     -- ids rejoués pendant cette exécution
-local rangs = {}       -- nombre d'appels identiques déjà faits (pour l'id)
+local dernier_id = ""  -- id du dernier appel d'outil : l'id suivant en dépend (chaînage)
 local nb_appels = 0
 local debut
 local memoire = { status = "ok", data = "", steps = json.array() }  -- dernier message (mode autonome)
@@ -20,6 +21,16 @@ local produits = setmetatable({}, { __mode = "k" })                 -- messages 
 
 local function copie(v) return json.decode(json.encode(v)) end
 local function horodatage() return os.date("!%Y-%m-%dT%H:%M:%SZ") end
+
+-- Copie d'un message remis au script ou à un outil : la modifier n'a aucun effet.
+-- data n'est recopié que si c'est une table (une chaîne ne se modifie pas) ; steps, si demandé, est
+-- recopié en surface : les étapes terminées ne changent plus, inutile de tout réencoder en JSON.
+local function copie_message(m, avec_steps)
+  local c = { status = m.status, errorMessage = m.errorMessage,
+              data = type(m.data) == "table" and copie(m.data) or m.data }
+  if avec_steps then c.steps = table.move(m.steps, 1, #m.steps, 1, json.array()) end
+  return c
+end
 
 local function lire_etat()
   local f = assert(io.open(suivi.fichier))
@@ -43,13 +54,14 @@ local function empreinte(s)
   return ("%016x"):format(h)
 end
 
--- id = nom de l'outil + argument (le texte tel quel, sinon sa forme JSON) + rang parmi les appels identiques
+-- id = empreinte de l'id précédent + nom de l'outil + argument (le texte tel quel, sinon sa forme JSON).
+-- Chaîné à l'appel précédent : deux appels identiques n'ont jamais le même id, et supprimer, déplacer
+-- ou ajouter une étape change l'id de toutes les suivantes (elles seront réexécutées en reprise).
 local function identifiant(nom, argument)
   if type(argument) == "table" and argument.status then argument = argument.data end -- un message : seul data compte
   local texte = type(argument) == "string" and argument or (argument == nil and "" or json.encode(argument))
-  local cle = nom .. "\0" .. texte
-  rangs[cle] = (rangs[cle] or 0) + 1
-  return empreinte(cle .. "\0" .. rangs[cle])
+  dernier_id = empreinte(dernier_id .. "\0" .. nom .. "\0" .. texte)
+  return dernier_id
 end
 
 -- "read_file" + "exemples/reunion.txt" -> "read file : exemples/reunion.txt" (détail tronqué à 60 caractères)
@@ -80,16 +92,20 @@ function fail(texte)
   return m
 end
 
--- Partie standard commune à tous les outils
-function tool(nom, travail)
+-- Partie standard commune à tous les outils.
+-- options.affichage = true : l'outil ne fait qu'afficher (ex. show). Lors d'une reprise, il est refait au
+-- lieu d'être sauté, pour revoir ce qui va être validé ; sa sortie enregistrée reste utilisée.
+function tool(nom, travail, options)
   return function(argument)
     nb_appels = nb_appels + 1
     local etat = suivi and lire_etat()                      -- mode suivi : relu depuis le JSON
-    local entree = copie(etat and etat.previous or memoire)
+    local dernier = etat and etat.previous or memoire       -- dernier message
+    local entree = copie_message(dernier)
     if type(argument) == "table" and argument.data ~= nil and argument.status == nil then
       entree.data = argument.data                           -- donnée fournie pour cet appel
     end
-    local steps = entree.steps
+    local steps = dernier.steps                             -- le journal, complété à chaque appel
+    entree.steps = steps
     local etape = { label = libelle(nom, argument), startedAt = horodatage() }
     steps[#steps + 1] = etape
     local t0, msg = os.time()
@@ -103,6 +119,7 @@ function tool(nom, travail)
       etape.id, etape.replayed, rejoues[id] = id, true, true
       msg = { status = "ok", data = rejeu[id].data }
       print("↷ " .. etape.label .. "  (déjà fait, sortie précédente réutilisée)")
+      if options and options.affichage then pcall(travail, entree, argument) end  -- un affichage est refait
     else
       etape.id = id
       if rejeu then
@@ -114,7 +131,7 @@ function tool(nom, travail)
       end
       etape.status = "running"
       print("▶ " .. etape.label)
-      if etat then etat.previous.steps = steps; ecrire_etat(etat) end
+      if etat then ecrire_etat(etat) end                    -- l'étape apparaît en running dans le JSON
 
       local reussi, res = pcall(travail, entree, argument)
       if not reussi then msg = fail(nom .. " : " .. tostring(res))
@@ -132,18 +149,20 @@ function tool(nom, travail)
       else print(("✗ %s  (%d s)  →  %s"):format(etape.label, duree, msg.errorMessage)) end
     end
 
+    -- results garde le dernier message de chaque outil, sans steps : l'historique est dans previous.steps
+    local resultat = { status = msg.status, data = msg.data, errorMessage = msg.errorMessage }
     if etat then
-      etat.previous, etat.results[nom] = msg, msg
+      etat.previous, etat.results[nom] = msg, resultat
       if msg.status == "ok" and etape.id then etat.outputs[etape.id] = { status = "ok", data = msg.data } end
       ecrire_etat(etat)
-      results = copie(etat.results)
     else
-      memoire, resultats[nom] = msg, msg
-      results = copie(resultats)
+      memoire, resultats[nom] = msg, resultat
     end
-    previous = copie(msg)
+    results = {}
+    for k, v in pairs(etat and etat.results or resultats) do results[k] = copie_message(v) end
+    previous = copie_message(msg, true)
     if msg.status == "error" and suivi then os.exit(1) end   -- mode suivi : arrêt sur erreur
-    return copie(msg)
+    return copie_message(msg, true)
   end
 end
 
@@ -199,7 +218,7 @@ function start_workflow(nom, entree)
 
   debut = os.time()
   ecrire_etat(etat)
-  previous, results = copie(etat.previous), {}
+  previous, results = copie_message(etat.previous, true), {}
   print(("=== Workflow %s — %s ===%s"):format(nom, suivi.fichier, ancien and " (reprise)" or ""))
 end
 
@@ -212,7 +231,7 @@ function end_workflow()
     #etat.previous.steps, os.difftime(os.time(), debut), suivi.fichier))
 end
 
-previous, results = copie(memoire), {}
+previous, results = copie_message(memoire, true), {}
 
 -- Chargement à la demande : lire le nom read_file charge outils/read_file.lua
 setmetatable(_G, { __index = function(_, nom)

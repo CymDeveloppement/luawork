@@ -16,6 +16,13 @@ function M.fichier_temp(contenu)
   return chemin
 end
 
+-- Ligne de fichier netrc pour curl (--netrc-file) : identifiant et mot de passe entre guillemets,
+-- pour accepter espaces, guillemets et antislashs (ex. mot de passe d'application Gmail « abcd efgh … »)
+function M.netrc(machine, login, mdp)
+  local function guillemets(s) return '"' .. tostring(s):gsub('[\\"]', "\\%0") .. '"' end
+  return ("machine %s login %s password %s\n"):format(machine, guillemets(login), guillemets(mdp))
+end
+
 -- Exécute une commande et renvoie sa sortie et son succès
 function M.executer(cmd)
   local p = assert(io.popen(cmd))
