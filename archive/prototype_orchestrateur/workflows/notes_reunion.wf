@@ -1,0 +1,8 @@
+# Notes de réunion par IA, puis envoi par email après confirmation
+# Usage : lua5.4 orchestrateur.lua workflows/notes_reunion.wf exemples/reunion.txt
+lire_fichier
+ia Tu reçois la transcription d'une réunion. Rédige des notes concises en français. Première ligne : un titre. Puis les sections Participants, Décisions, Actions (qui / quoi / quand), Points ouverts. Texte brut, sans Markdown.
+sauvegarder notes.txt
+afficher
+confirmer Envoyer ces notes par email ?
+envoyer_email equipe@exemple.fr

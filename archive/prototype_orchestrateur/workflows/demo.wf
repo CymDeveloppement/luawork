@@ -1,0 +1,6 @@
+# Démo sans IA : extrait les actions d'une réunion
+lire_fichier exemples/reunion.txt
+extraire_actions
+formater_liste Actions de la réunion
+sauvegarder actions.md
+afficher

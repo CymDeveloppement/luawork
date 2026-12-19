@@ -1,0 +1,15 @@
+{
+  "precedent": "# Actions de la réunion\n\n- Action : Bob installe le certificat HTTPS avant vendredi.\n- Action : Chloé termine les textes pour lundi.\n- Action : Alice prévient le client de la date de mise en ligne.",
+  "resultats": {
+    "afficher": "# Actions de la réunion\n\n- Action : Bob installe le certificat HTTPS avant vendredi.\n- Action : Chloé termine les textes pour lundi.\n- Action : Alice prévient le client de la date de mise en ligne.",
+    "extraire_actions": [
+      "Action : Bob installe le certificat HTTPS avant vendredi.",
+      "Action : Chloé termine les textes pour lundi.",
+      "Action : Alice prévient le client de la date de mise en ligne."
+    ],
+    "formater_liste": "# Actions de la réunion\n\n- Action : Bob installe le certificat HTTPS avant vendredi.\n- Action : Chloé termine les textes pour lundi.\n- Action : Alice prévient le client de la date de mise en ligne.",
+    "lire_fichier": "Réunion projet site web - 2 octobre 2026\nPrésents : Alice, Bob, Chloé\n\nAlice : on a validé la maquette avec le client hier.\nBob : le serveur de test est prêt, il reste le certificat HTTPS.\nAction : Bob installe le certificat HTTPS avant vendredi.\nChloé : les textes de la page d'accueil ne sont pas finis.\nAction : Chloé termine les textes pour lundi.\nAlice : on vise une mise en ligne le 15 octobre.\nAction : Alice prévient le client de la date de mise en ligne.\n",
+    "sauvegarder": "# Actions de la réunion\n\n- Action : Bob installe le certificat HTTPS avant vendredi.\n- Action : Chloé termine les textes pour lundi.\n- Action : Alice prévient le client de la date de mise en ligne."
+  },
+  "workflow": "workflows/demo.wf"
+}

@@ -1,0 +1,10 @@
+Réunion projet site web - 2 octobre 2026
+Présents : Alice, Bob, Chloé
+
+Alice : on a validé la maquette avec le client hier.
+Bob : le serveur de test est prêt, il reste le certificat HTTPS.
+Action : Bob installe le certificat HTTPS avant vendredi.
+Chloé : les textes de la page d'accueil ne sont pas finis.
+Action : Chloé termine les textes pour lundi.
+Alice : on vise une mise en ligne le 15 octobre.
+Action : Alice prévient le client de la date de mise en ligne.
