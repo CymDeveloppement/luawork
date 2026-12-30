@@ -1,0 +1,12 @@
+-- every_issue_comment : un nouveau commentaire sur une issue GitHub (cdc.md EF14) ; même mécanisme que
+-- every_pr_comment (pr_comment.lua).
+--   every_issue_comment "proprietaire/depot"                    toutes les issues du dépôt
+--   every_issue_comment { "o/depot", issue = 42 }                          une issue
+--   every_issue_comment { "o/depot", author = "alice", label = "agent" }   filtres (author, label : un nom ou une liste)
+-- Compte : un commentaire d'issue (pas de PR), sauf ceux postés par comment_issue (marque <!-- luawork -->) : la
+-- réponse d'un workflow ne le relance pas. contains : texte cherché dans le commentaire ; label : l'issue porte au
+-- moins un de ces labels. Issue ouverte ou fermée (state, pour le filtrer avec when).
+-- Entrée du workflow : { issue = numéro, url, author, body, id, created_at, title, state (OPEN ou CLOSED), labels,
+-- issue_author } ; le fil complet se lit avec read_issue.
+-- Un par exécution, le plus ancien d'abord. Première activation : les commentaires existants sont la référence.
+return require("declencheurs.pr_comment").fabrique("every_issue_comment", false, true)

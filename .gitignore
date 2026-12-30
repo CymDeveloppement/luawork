@@ -2,7 +2,19 @@
 .env
 
 # Sorties des workflows, à la racine (les traces contiennent les transcriptions complètes)
-/executions/
 /brouillon.eml
 /notes_*.txt
+/resume_emails_*.txt
 /actions.md
+*.pem
+/rapports/
+
+# Workflows de l'utilisateur (scripts, consignes .md) : propres à chaque installation
+/workflows/
+
+# Exécutions (JSON de chaque exécution, last_run.json, verrous) : dans le dossier de chaque script
+# (workflows/executions/, exemples/executions/)
+executions/
+
+# Mémoires des workflows (memory "id") : notes, journal des agents, fichiers déposés (données personnelles)
+memoire/
