@@ -311,11 +311,12 @@ local function sur(chemin)
 end
 
 -- Windows : exécute un script PowerShell et renvoie sa sortie (en UTF-8) et son succès. Le script ne contient ni "
--- ni %, qui gardent un sens pour cmd.exe ; les chemins y sont entre apostrophes (ps).
+-- ni %, qui gardent un sens pour cmd.exe ; les chemins y sont entre apostrophes (ps). Entrée : NUL, sinon
+-- PowerShell lit l'entrée standard du script Lua (redirigée) et la vide : ask n'aurait plus de réponse.
 local function powershell(script)
   assert(not script:find('[%%"]'), "caractère non accepté dans une commande Windows : " .. script)
   local p = assert(io.popen('powershell -NoProfile -NonInteractive -Command "[Console]::OutputEncoding = '
-    .. '[Text.Encoding]::UTF8; ' .. script .. '" 2>nul'))
+    .. '[Text.Encoding]::UTF8; ' .. script .. '" <nul 2>nul'))
   local sortie = p:read("a")
   return sortie, p:close() == true
 end
@@ -579,11 +580,12 @@ end
 local restauration
 function M.console_utf8()
   if not M.windows or restauration then return end
-  local origine = M.executer("chcp"):match("(%d+)%D*$")   -- « Page de codes active : 850 »
+  -- <nul : chcp lit l'entrée standard et la viderait (une entrée redirigée n'aurait plus rien pour ask)
+  local origine = M.executer("chcp <nul"):match("(%d+)%D*$")   -- « Page de codes active : 850 »
   if origine == "65001" then return end
-  os.execute("chcp 65001 >nul 2>&1")
+  os.execute("chcp 65001 <nul >nul 2>&1")
   if origine then
-    restauration = setmetatable({}, { __gc = function() os.execute("chcp " .. origine .. " >nul 2>&1") end })
+    restauration = setmetatable({}, { __gc = function() os.execute("chcp " .. origine .. " <nul >nul 2>&1") end })
   end
 end
 
