@@ -529,7 +529,10 @@ function start_workflow(nom, entree)
     local impose = declencheur and declencheur.def.manuel and args[1] ~= nil and args[1] ~= ""
     if impose then
       local bon, valeur = pcall(declencheur.def.manuel, declencheur, args[1])
-      if not bon then error((declencheur.nom_manuel or declencheur.nom) .. " : " .. tostring(valeur), 2) end
+      if not bon then   -- argument faux (numéro inexistant…) : le message suffit, sans pile d'appels Lua
+        io.stderr:write(("✗ %s : %s\n"):format(declencheur.nom_manuel or declencheur.nom, tostring(valeur)))
+        os.exit(1, true)
+      end
       entree = valeur
     end
     if declencheur and not impose and not lancement.now then   -- jours, heures, check, at_most
