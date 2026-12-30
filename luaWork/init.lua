@@ -594,6 +594,11 @@ function start_workflow(nom, entree)
   ecrire_etat(etat)
   previous, results = copie_message(etat.previous, true), {}
   print(("=== Workflow %s — %s ===%s"):format(nom, suivi.fichier, ancien and " (reprise)" or ""))
+  local page = systeme.page_ansi()
+  if page and page ~= "65001" then
+    print(("⚠ Windows : page de codes %s, pas UTF-8 : un chemin avec des accents (ex. « Traités ») y serait mal "
+      .. "écrit ; activer « Bêta : Utiliser Unicode UTF-8 » (intl.cpl, Administration), puis redémarrer"):format(page))
+  end
   if etat.trigger then
     print(("◆ %s : %s%s"):format(etat.trigger.type or "déclencheur", tostring(etat.trigger.event),
       etat.trigger.manual and " (imposé en argument)" or ""))

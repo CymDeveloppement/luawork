@@ -589,6 +589,18 @@ function M.console_utf8()
   end
 end
 
+-- Windows : page de codes ANSI du système ("1252", "65001" pour UTF-8…), qui sert aux noms de fichiers de Lua
+-- (io.open, os.rename…) ; nil ailleurs ou si elle est illisible. Lue une fois.
+local page_ansi
+function M.page_ansi()
+  if not M.windows then return nil end
+  if page_ansi == nil then
+    page_ansi = M.executer("reg query HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage /v ACP <nul")
+      :match("ACP%s+REG_SZ%s+(%d+)") or false
+  end
+  return page_ansi or nil
+end
+
 -- Contenu à transmettre à curl par un fichier temporaire (corps d'une requête, email…) :
 --   data_binary = systeme.contenu(texte)   ou   upload_file = systeme.contenu(texte)
 function M.contenu(texte)

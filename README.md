@@ -34,6 +34,10 @@ Référence complète : [`cdc.md`](cdc.md) (cahier des charges, exigences EF1 à
 
 - **Lua 5.4** (`lua5.4` sous Linux ; `lua54` ou `lua` sous Windows) et **curl** (fourni avec Windows 10/11).
 - Aucune autre dépendance : JSON, MIME, IMAP, SMTP… sont dans `luaWork/`.
+- **Windows : activer l'UTF-8** pour les chemins avec accents (`move_to = "Traités"`…) : `intl.cpl` → onglet
+  *Administration* → *Modifier les paramètres régionaux du système* → cocher « Bêta : Utiliser Unicode UTF-8 », puis
+  redémarrer. Sans lui, Lua écrit ces noms dans l'ancienne page de codes (« TraitÃ©s ») ; chaque exécution le
+  signale (`⚠ Windows : page de codes 1252, pas UTF-8…`).
 - Facultatifs : **bubblewrap** (`bwrap`, Linux) pour le bac à sable de `run { isolated = … }` et `agent` ; **git** et
   **gh** (GitHub CLI) pour `git`, `new_branch`, `commit_ai`, `push`, `pull_request` et `pull_request_ai`.
 - Les scripts se lancent **depuis la racine du projet** : `lua5.4 workflows/mon_workflow.lua`.
